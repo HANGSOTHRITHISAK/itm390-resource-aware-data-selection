@@ -18,7 +18,7 @@ from .sources import file_sha256
 
 
 def coverage_order(ids, labels, distances, clusters):
-    """Take one example from each cluster per round to cover the whole pool."""
+    # Take one example from each cluster per round to cover the whole pool.
     if len(ids) != len(labels) or len(ids) != len(distances) or len(set(ids)) != len(ids):
         raise ValueError("coverage inputs need aligned unique candidate IDs")
     groups = [[] for _ in range(clusters)]

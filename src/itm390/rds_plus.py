@@ -142,7 +142,7 @@ def bucket_ids(prepared, full):
 
 
 def batch_ranges(rows):
-    """Length-sort externally; bound padded tokens as well as row count."""
+    # Length-sort externally; bound padded tokens as well as row count.
     end = 0
     while end < len(rows):
         start = end
@@ -157,6 +157,7 @@ def batch_ranges(rows):
 def weighted_pool(hidden, mask):
     import torch
 
+    # Give later tokens more weight in the pooled representation. Padding contributes zero weight.
     weights = mask.cumsum(-1).to(torch.float32) * mask
     return (hidden.float() * weights.unsqueeze(-1)).sum(dim=1) / weights.sum(dim=1, keepdim=True)
 
@@ -223,7 +224,7 @@ def cosine_rank(query_ids, query_vectors, candidate_ids, candidate_vectors):
 
 
 def round_robin(query_ids, candidate_ids, scores, rankings):
-    """Each query contributes its best unused candidate on each turn."""
+    # Each query contributes its best unused candidate on each turn.
     used = set()
     iterators = [iter(ranking) for ranking in rankings]
     while len(used) < len(candidate_ids):

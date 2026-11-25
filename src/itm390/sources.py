@@ -1,4 +1,4 @@
-"""Load official dataset files at explicit commits, checking exact byte hashes."""
+# Load official dataset files at explicit commits, checking exact byte hashes.
 
 import hashlib
 import json
@@ -17,7 +17,7 @@ def file_sha256(path: Path) -> str:
 
 
 def pinned_file(repository: str, revision: str, spec: dict, cache: Path) -> Path:
-    """Reuse only checksum-verified files; never fall back to a moving branch."""
+    # Reuse only checksum-verified files; never fall back to a moving branch.
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("dataset revision must be a full 40-character commit hash")
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repository) or any(part in (".", "..") for part in repository.split("/")):
@@ -46,7 +46,7 @@ def pinned_file(repository: str, revision: str, spec: dict, cache: Path) -> Path
 
 
 def load_official(lock: dict, cache: Path) -> tuple[dict, dict]:
-    """Read MetaMathQA JSON and only the question column of GSM8K main."""
+    # Read MetaMathQA JSON and only the question column of GSM8K main.
     meta, gsm = lock["metamath"], lock["gsm8k"]
     if meta["repository"] != "meta-math/MetaMathQA" or gsm["repository"] != "openai/gsm8k":
         raise ValueError("M2 requires the official MetaMathQA and GSM8K repositories")

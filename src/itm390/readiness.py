@@ -1,4 +1,4 @@
-"""Shared repository paths and validation helpers."""
+# Shared repository paths and validation helpers.
 
 import json
 from pathlib import Path

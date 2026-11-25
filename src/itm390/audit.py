@@ -35,7 +35,7 @@ def family_id(source: str, question: str) -> str:
 
 
 def identified_rows(rows: list[dict], namespace: str) -> list[tuple[str, dict]]:
-    """Content IDs plus occurrence numbers retain identical rows without deduping."""
+    # Content IDs plus occurrence numbers retain identical rows without deduping.
     occurrences = Counter()
     identified = []
     for row in sorted(rows, key=canonical_json):
@@ -61,7 +61,7 @@ def field_profile(rows: list[dict], fields: tuple[str, ...]) -> dict:
 
 
 def validate_partition(groups: dict, candidate_families: set[str], known_families: set[str]) -> dict:
-    """Check that reserved families stay separate from each other and the candidate pool."""
+    # Check that reserved families stay separate from each other and the candidate pool.
     errors = []
     sets = {}
     for name in ("query", "development", "few_shot"):
@@ -83,15 +83,14 @@ def validate_partition(groups: dict, candidate_families: set[str], known_familie
 
 
 def near_duplicates(texts: list[str], pair_limit: int) -> tuple[list[tuple[str, str]], dict]:
-    """Exact 0.85 Jaccard join with lossless length/prefix/position filters.
-
-    All sets use the same rare-first shingle order. A qualifying pair must
-    share a token in prefixes of length n - ceil(0.85*n) + 1: otherwise
-    its earliest shared token leaves fewer than ceil(0.85*n) intersections
-    in at least one set. Length and positional bounds also use integers.
-    The budget counts full set verifications after these necessary filters,
-    rather than every pair sharing a common trigram. No sampling is used.
-    """
+    # Exact 0.85 Jaccard join with lossless length/prefix/position filters.
+    #
+    # All sets use the same rare-first shingle order. A qualifying pair must
+    # share a token in prefixes of length n - ceil(0.85*n) + 1: otherwise
+    # its earliest shared token leaves fewer than ceil(0.85*n) intersections
+    # in at least one set. Length and positional bounds also use integers.
+    # The budget counts full set verifications after these necessary filters,
+    # rather than every pair sharing a common trigram. No sampling is used.
     if type(pair_limit) is not int or pair_limit < 0:
         raise ValueError("near-pair limit must be a nonnegative integer")
     shingle_ids = {}

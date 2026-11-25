@@ -43,6 +43,7 @@ def development_rows(draft):
 def run_manifest(method, pair, selected, lengths, target, selector_seconds, common_seconds):
     training_seed = TRAINING_SEEDS[pair]
     examples = [Example(identifier, lengths[identifier][0]) for identifier in selected]
+    # The selector chooses which examples to train on. The paired training seed sets their order.
     ordered = random_order(examples, training_seed)
     tokens = sum(row.token_count for row in ordered)
     return {
@@ -79,6 +80,7 @@ def freeze(prepared, rds, output):
     total_tokens = sum(tokens for tokens, _ in lengths.values())
     if total_tokens != prep["candidate_input_tokens"]:
         raise ValueError("candidate token total differs from preparation")
+    # Use the tokens in 2,500 average-length pool examples as the common budget for all selectors.
     budget = (2500 * total_tokens + len(lengths) // 2) // len(lengths)
     rds_ids = [row["id"] for row in rds_selection["ordered_candidates"]]
     if len(rds_ids) != len(lengths) or set(rds_ids) != lengths.keys():
@@ -238,6 +240,7 @@ def train_and_evaluate(output, config, manifest, evaluation, inputs, development
                 observed = loss.item()
                 if not math.isfinite(observed):
                     raise FloatingPointError("nonfinite loss")
+                # Weight each microbatch by its share of supervised tokens so each target token counts equally in the update.
                 scaler.scale(loss * (targets / exposure["supervised_target_tokens"])).backward()
                 step_loss += observed * targets
             scaler.unscale_(optimizer)
