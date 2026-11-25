@@ -1,0 +1,1 @@
+{"status": "passed", "models": 10, "predictions": 13190, "unique_ordered_rows_per_model": 1319, "manifest_sha256": "752a5e1445ae476c0643ea6502c1e2fb5e851548024c587469bb6a6da35fd103", "summary_sha256": "ca1312a41c321a18d757392fe5f00dcf0b32cd622925a88f42b16599247ef210", "frozen_code_and_environment_checked": true}

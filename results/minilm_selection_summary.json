@@ -1,0 +1,31 @@
+{
+  "candidate_count": 50000,
+  "clustering_inertia": 21035.85546875,
+  "clustering_iterations": 51,
+  "clustering_seconds": 246.8266578999992,
+  "deterministic_order_reproduced": true,
+  "dimension": 384,
+  "gpu_embedding_seconds": 49.96012609999889,
+  "input_tokens": 598517,
+  "maximum_raw_minilm_tokens": 233,
+  "model_load_seconds": 6.998508200000288,
+  "nonempty_clusters": 128,
+  "peak_allocated_vram_bytes": 380206080,
+  "peak_reserved_vram_bytes": 1751121920,
+  "peak_sampled_temp_c": 70.7,
+  "question_retrieval_seconds": 14.29287579999982,
+  "ranking_seconds": 0.45232729999952426,
+  "selected_examples": 2576,
+  "selector_packages": {
+    "joblib": "1.5.2",
+    "scikit-learn": "1.7.2",
+    "scipy": "1.16.3",
+    "threadpoolctl": "3.6.0"
+  },
+  "singleton_batch_cosine": 0.9999998807907104,
+  "source_file_sha256": "fb39a5d8c05c042ece92eae37dfd5ea414a5979df2bf3ad3b86411bef8205725",
+  "status": "succeeded",
+  "tokenization_seconds": 14.564433100004862,
+  "truncated_questions": 0,
+  "wall_seconds": 410.4337109999997
+}
