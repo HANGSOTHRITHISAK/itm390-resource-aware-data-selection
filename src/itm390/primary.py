@@ -1,3 +1,4 @@
+# Compare Random and RDS+ selections by training and scoring paired LoRA adapters.
 """Freeze and run the four paired development-only PEFT conditions."""
 
 import argparse
@@ -18,10 +19,12 @@ from .sources import file_sha256
 
 
 EVALUATION = ROOT / "docs/evaluation-protocol-v1.json"
+# Runs with the same letter share a training seed. Random selection has its own seeds.
 TRAINING_SEEDS = {"a": 39021, "b": 39022}
 RANDOM_SEEDS = {"a": 39023, "b": 39024}
 
 
+# Load reserved questions from GSM8K training data in the specified development order.
 def development_rows(draft):
     import pyarrow.parquet as pq
 
@@ -40,6 +43,7 @@ def development_rows(draft):
     return [rows[family] for family in families]
 
 
+# Record the selected set, training order, token counts and selection cost for one run.
 def run_manifest(method, pair, selected, lengths, target, selector_seconds, common_seconds):
     training_seed = TRAINING_SEEDS[pair]
     examples = [Example(identifier, lengths[identifier][0]) for identifier in selected]
@@ -58,6 +62,7 @@ def run_manifest(method, pair, selected, lengths, target, selector_seconds, comm
     }
 
 
+# Verify the full-pool ranking and save four run plans before training starts.
 def freeze(prepared, rds, output):
     _, draft, assignment, excluded = accepted_inputs()
     prep = read(prepared / "prepared.json")
@@ -94,6 +99,7 @@ def freeze(prepared, rds, output):
     pilot = read(PILOT_CONFIG)
     if evaluation["pins"] != pilot["pins"] or max(length for length, _ in lengths.values()) > pilot["token_policy"]["max_length"]:
         raise ValueError("evaluation pins or training length limit differ from the validated configuration")
+    # Count candidate preparation as shared work and charge query preparation to RDS+.
     shared = prep["wall_seconds"] - prep["query_preprocessing_seconds"]
     rds_seconds = rds_terminal["wall_seconds"] + prep["query_preprocessing_seconds"]
     runs = {}
@@ -134,6 +140,7 @@ def freeze(prepared, rds, output):
     return config, runs
 
 
+# Reconstruct a run's inputs from its saved plan and verify both IDs and token totals.
 def load_run(prepared, plan, name):
     config = read(plan / "config.json")
     manifest = read(plan / f"{name}.json")
@@ -168,6 +175,7 @@ def load_run(prepared, plan, name):
             if (identifier in encoded or row["family_id"] in excluded or not row["type"].startswith("GSM_")
                     or not 0 < supervised < len(ids) <= config["token_policy"]["max_length"]):
                 raise ValueError("invalid frozen training record")
+            # Rebuild labels from the saved response length so prompt positions are ignored by the loss.
             encoded[identifier] = {"id": identifier, "input_ids": ids, "attention_mask": [1] * len(ids),
                                    "labels": [-100] * (len(ids) - supervised) + ids[-supervised:]}
     inputs = [encoded[identifier] for identifier in selected]
@@ -177,12 +185,14 @@ def load_run(prepared, plan, name):
     return config, manifest, evaluation, inputs, development
 
 
+# Read the first GPU's reported temperature in degrees Celsius.
 def gpu_temperature():
     result = subprocess.check_output(["nvidia-smi", "--query-gpu=temperature.gpu",
                                       "--format=csv,noheader,nounits"], text=True, timeout=10)
     return float(result.splitlines()[0])
 
 
+# Train one adapter on the selected examples and evaluate its saved checkpoint on development.
 def train_and_evaluate(output, config, manifest, evaluation, inputs, development, deadline):
     started = perf_counter()
     import torch
@@ -204,6 +214,7 @@ def train_and_evaluate(output, config, manifest, evaluation, inputs, development
     model = get_peft_model(model, LoraConfig(task_type=TaskType.CAUSAL_LM, r=peft["rank"], lora_alpha=peft["alpha"],
                            lora_dropout=peft["dropout"], target_modules=peft["target_modules"]))
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    # Only trainable parameters go to the optimizer. The pretrained base stays frozen.
     parameters = [value for value in model.parameters() if value.requires_grad]
     if not parameters or any(value.dtype != torch.float32 for value in parameters):
         raise RuntimeError("expected FP32 trainable adapter parameters")
@@ -255,6 +266,7 @@ def train_and_evaluate(output, config, manifest, evaluation, inputs, development
                              "cuda_allocated_peak_bytes": torch.cuda.max_memory_allocated(),
                              "cuda_reserved_peak_bytes": torch.cuda.max_memory_reserved(),
                              "host_rss_bytes": process.memory_info().rss, "gpu_temp_c": temperature})
+    # Compare observed token exposure with the plan before accepting training metrics.
     if (counts["forward_nonpadding_tokens"] != manifest["input_tokens"]
             or counts["supervised_target_tokens"] != manifest["supervised_tokens"]):
         raise RuntimeError("observed token exposures differ from the frozen run")
@@ -270,6 +282,7 @@ def train_and_evaluate(output, config, manifest, evaluation, inputs, development
     metrics["training_with_setup_and_save_seconds"] = perf_counter() - started
     write_new(output / "training-metrics.json", metrics)
     tokenizer = PilotTokenizer()
+    # Compare the first batch's generated tokens before and after loading the saved adapter.
     first = development[:evaluation["batch_size"]]
     before, _ = next(evaluate_frozen(model, tokenizer, first, evaluation, deadline))
     del optimizer, parameters, model
@@ -307,6 +320,7 @@ def train_and_evaluate(output, config, manifest, evaluation, inputs, development
             "peak_reserved_vram_bytes": torch.cuda.max_memory_reserved()}
 
 
+# Freeze a comparison, check one plan, or train it under a wall-time limit.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)

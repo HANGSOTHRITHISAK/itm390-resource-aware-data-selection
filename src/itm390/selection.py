@@ -1,3 +1,4 @@
+# Turn ranked examples and their token counts into a selection under a target budget.
 """Deterministic selection over records with supplied synthetic token counts."""
 
 from collections.abc import Iterable
@@ -49,6 +50,7 @@ def nearest_prefix(examples: Iterable[Example], budget: int) -> list[Example]:
     total = 0
     for index, example in enumerate(ordered):
         next_total = total + example.token_count
+        # Positive counts mean only the prefixes just before and after the crossing can be closest.
         if next_total >= budget:
             length = index if budget - total <= next_total - budget else index + 1
             return ordered[:length]

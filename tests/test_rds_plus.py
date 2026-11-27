@@ -1,3 +1,4 @@
+# Check similarity ranking, weighted pooling and paired training plans on small inputs.
 import pytest
 
 from itm390.audit import family_id
@@ -49,6 +50,7 @@ def test_extraction_batch_bounds_include_long_records():
 
 def test_weighted_mean_excludes_padding_and_weights_later_tokens():
     torch = pytest.importorskip("torch")
+    # A large value at the padded position makes a missing mask easy to detect.
     hidden = torch.tensor([[[2., 1.], [8., 4.], [500., 500.]]])
     mask = torch.tensor([[1, 1, 0]])
     assert torch.equal(weighted_pool(hidden, mask), torch.tensor([[6., 3.]]))

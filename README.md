@@ -6,7 +6,7 @@
 
 ## Overview
 
-This study fine-tuned `Qwen/Qwen3-0.6B-Base` with LoRA (`r=8`, `alpha=16`, `q_proj`/`v_proj`, FP16, one epoch) on an NVIDIA RTX 2060 Max-Q (6 GB VRAM). Each run used a target token budget of 598,686 input tokens (about 2,500 examples). The official GSM8K test evaluation covered nine fine-tuned runs and the untouched base model, yielding 13,190 predictions.
+This study fine-tuned `Qwen/Qwen3-0.6B-Base` with LoRA (`r=8`, `alpha=16`, `q_proj`/`v_proj`, FP16, one epoch) on an NVIDIA RTX 2060 Max-Q (6 GB VRAM). Each run used a target token budget of 598,686 nonpadding input tokens (about 2,500 examples). The official GSM8K test evaluation covered nine fine-tuned runs and the untouched base model, yielding 13,190 predictions.
 
 ![Training and Evaluation Pipeline](figures/01_training_evaluation_pipeline.png)
 
@@ -25,20 +25,26 @@ The query and development families are disjoint. Derivatives of both sets were e
 
 Test accuracy for each fine-tuned method is the mean ± sample standard deviation in percentage points (pp) across three seeds.
 
-| Method | Test accuracy | Test by seed (A / B / C) | Dev accuracy | Selection | Training | Total (Sel + Train) |
+| Method | Test accuracy | Test by seed (A / B / C) | Dev accuracy | Selection | Training | Standalone total |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
 | Untouched Base | 6.52% (86/1,319) | — | — | — | — | — |
-| Random | 56.84% ± 1.34 pp | 55.95% / 56.18% / 58.38% | 67.32% | 1.5 min | 29.8 min | 31.9 min |
-| MiniLM Coverage | 56.96% ± 1.67 pp | 55.34% / 58.68% / 56.86% | 67.84% | 8.3 min | 29.8 min | 38.5 min |
-| Adapted RDS+ | 55.70% ± 0.09 pp | 55.80% / 55.65% / 55.65% | 62.37% | 24.9 min | 32.1 min | 57.4 min |
+| Random | 56.84% ± 1.34 pp | 55.95% / 56.18% / 58.38% | 67.32% | 1.47 min | 29.77 min | 31.95 min |
+| MiniLM Coverage | 56.96% ± 1.67 pp | 55.34% / 58.68% / 56.86% | 67.84% | 8.31 min | 29.81 min | 38.55 min |
+| Adapted RDS+ | 55.70% ± 0.09 pp | 55.80% / 55.65% / 55.65% | 62.37% | 24.88 min | 32.15 min | 57.39 min |
 
-The total includes training setup and saving. See the [official test summary](results/official_test_summary.json) and [per-run metrics](results/runs/).
+Times are means across three runs. Selection includes shared data preparation and method-specific selection. The standalone total also includes training setup, the training loop, and checkpoint saving. Development evaluation, official testing, and the checkpoint reload check are excluded. See the [official test summary](results/official_test_summary.json) and [per-run metrics](results/runs/).
 
 ![Official GSM8K Test Accuracy](figures/02_official_accuracy.png)
 
+- Random and MiniLM had similar mean test accuracy. MiniLM took 6.60 minutes longer per standalone run.
+
 ![Accuracy vs. Runtime Frontier](figures/03_accuracy_runtime_frontier.png)
 
+- Selection accounted for 24.88 minutes of the 57.39-minute Adapted RDS+ total.
+
 ![Selection and Training Runtime Breakdown](figures/04_runtime_breakdown.png)
+
+- All three methods scored lower on the official test set than on the development set.
 
 ![Development vs. Official Test Accuracy](figures/05_dev_vs_test.png)
 
@@ -48,6 +54,7 @@ The total includes training setup and saving. See the [official test summary](re
 - `src/itm390/` contains data auditing, selection, training, and evaluation code. The main modules are listed below.
 - `tests/` contains the automated test suite.
 - `results/` contains evaluation summaries and per-run metrics.
+- `training_history.txt` records the training history for all nine LoRA runs.
 - `figures/` contains the pipeline diagram and result plots.
 
 | File in `src/itm390/` | Purpose |
@@ -59,7 +66,6 @@ The total includes training setup and saving. See the [official test summary](re
 | `primary.py`, `nine_run.py` | Configure and run the LoRA comparison |
 | `evaluation_protocol.py`, `official_test.py` | Score exact numeric matches and run the held-out evaluation |
 
-Raw datasets, model weights, and LoRA adapters are excluded from Git.
 
 ## Run the Demo
 

@@ -1,3 +1,3 @@
-# Small selection utilities for the ITM 390 synthetic smoke test.
+# Package version recorded in selection manifests and dataset audits.
 
 __version__ = "0.1.0"

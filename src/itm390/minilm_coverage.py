@@ -1,3 +1,4 @@
+# Select examples that represent clusters of similar candidate questions.
 """Original proposal's MiniLM question coverage over the accepted candidate pool."""
 
 import argparse
@@ -17,8 +18,8 @@ from .selection import Example, nearest_prefix
 from .sources import file_sha256
 
 
+# Yield candidates nearest their own cluster centers first, alternating between clusters.
 def coverage_order(ids, labels, distances, clusters):
-    # Take one example from each cluster per round to cover the whole pool.
     if len(ids) != len(labels) or len(ids) != len(distances) or len(set(ids)) != len(ids):
         raise ValueError("coverage inputs need aligned unique candidate IDs")
     groups = [[] for _ in range(clusters)]
@@ -26,6 +27,7 @@ def coverage_order(ids, labels, distances, clusters):
         if not 0 <= int(label) < clusters or not 0 <= float(distance) < float("inf"):
             raise ValueError("invalid cluster or distance")
         groups[int(label)].append((float(distance), identifier))
+    # Sorting distance-ID pairs gives equal-distance candidates a repeatable order.
     for group in groups:
         group.sort()
     for rank in range(max(map(len, groups), default=0)):
@@ -35,6 +37,7 @@ def coverage_order(ids, labels, distances, clusters):
                 yield {"id": identifier, "cluster": label, "distance": distance}
 
 
+# Embed the approved questions, cluster them and save the selection within the token budget.
 def main_run(output, weights, extension):
     started = perf_counter()
     _, draft, assignment, excluded = accepted_inputs()
@@ -118,6 +121,7 @@ def main_run(output, weights, extension):
                 forward_started = perf_counter()
                 with torch.inference_mode():
                     hidden = model(**batch).last_hidden_state
+                    # Average only real token vectors and scale each question vector to unit length.
                     mask = batch["attention_mask"].unsqueeze(-1).float()
                     pooled = (hidden * mask).sum(1) / mask.sum(1).clamp(min=1e-9)
                     embedded = torch.nn.functional.normalize(pooled, p=2, dim=1)
@@ -168,6 +172,7 @@ def main_run(output, weights, extension):
                    for row in read_jsonl(prep_path / "candidates.jsonl")}
         if lengths.keys() != wanted:
             raise ValueError("token counts differ from accepted pool")
+        # Charge the budget using each full training example's token count.
         selected = nearest_prefix([Example(row["id"], lengths[row["id"]][0]) for row in ordered],
                                   decisions["budget_input_tokens"])
         write_new(output / "selection.json", {

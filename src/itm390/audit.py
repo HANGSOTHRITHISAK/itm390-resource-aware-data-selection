@@ -1,3 +1,4 @@
+# Trace candidate questions back to GSM8K families and report overlaps across splits.
 """Fail-closed provenance and question-overlap audit; never freezes a pool."""
 
 import argparse
@@ -18,24 +19,28 @@ META_FIELDS = ("type", "query", "original_question", "response")
 NORMALIZATION = "NFC; trim and collapse ASCII whitespace; preserve case, numbers, punctuation, operators, and TeX"
 
 
+# Serialize records consistently so field order cannot change their fingerprints.
 def canonical_json(value) -> str:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
+# Return a content ID for a JSON value.
 def fingerprint(value) -> str:
     return hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
 
 
+# Normalize Unicode and whitespace while preserving numbers and mathematical symbols.
 def normalize_question(question: str) -> str:
     return re.sub(r"[ \t\r\n\f\v]+", " ", unicodedata.normalize("NFC", question)).strip(" \t\r\n\f\v")
 
 
+# Identify a question family by source and normalized wording.
 def family_id(source: str, question: str) -> str:
     return f"{source}:{fingerprint(normalize_question(question))}"
 
 
+# Combine a content hash with an occurrence number so identical rows keep distinct IDs.
 def identified_rows(rows: list[dict], namespace: str) -> list[tuple[str, dict]]:
-    # Content IDs plus occurrence numbers retain identical rows without deduping.
     occurrences = Counter()
     identified = []
     for row in sorted(rows, key=canonical_json):
@@ -45,6 +50,7 @@ def identified_rows(rows: list[dict], namespace: str) -> list[tuple[str, dict]]:
     return identified
 
 
+# Summarize how often the expected text fields are present and usable.
 def field_profile(rows: list[dict], fields: tuple[str, ...]) -> dict:
     result = {}
     for field in fields:
@@ -60,6 +66,7 @@ def field_profile(rows: list[dict], fields: tuple[str, ...]) -> dict:
     return result
 
 
+# Return counts and errors for the proposed family assignments.
 def validate_partition(groups: dict, candidate_families: set[str], known_families: set[str]) -> dict:
     # Check that reserved families stay separate from each other and the candidate pool.
     errors = []
@@ -82,6 +89,7 @@ def validate_partition(groups: dict, candidate_families: set[str], known_familie
     return {"valid": not errors, "errors": sorted(errors), "counts": {k: len(v) for k, v in sets.items()}}
 
 
+# Find pairs whose shared token shingles cover at least 85% of their combined set.
 def near_duplicates(texts: list[str], pair_limit: int) -> tuple[list[tuple[str, str]], dict]:
     # Exact 0.85 Jaccard join with lossless length/prefix/position filters.
     #
@@ -136,6 +144,7 @@ def near_duplicates(texts: list[str], pair_limit: int) -> tuple[list[tuple[str, 
                     continue
                 shared += 1
                 previous_size = len(sets[previous])
+                # Rearranging intersection / union >= 0.85 gives the minimum shared shingle count.
                 required = (85 * (size + previous_size) + 184) // 185
                 upper = shared + min(size - position - 1, previous_size - previous_position - 1)
                 candidates[previous] = shared if upper >= required else -1
@@ -153,6 +162,7 @@ def near_duplicates(texts: list[str], pair_limit: int) -> tuple[list[tuple[str, 
     return sorted(findings), coverage(True)
 
 
+# Collect every family connected to a reserved or test family through shared questions.
 def reachable(graph: dict[str, set[str]], roots: set[str]) -> set[str]:
     visited = set(roots)
     pending = list(roots)
@@ -164,6 +174,7 @@ def reachable(graph: dict[str, set[str]], roots: set[str]) -> set[str]:
     return visited
 
 
+# Return the audit summary and the evidence behind each candidate's eligibility.
 def audit_datasets(data: dict, groups: dict | None = None, *, near_pair_limit: int = 200_000) -> tuple[dict, list[dict]]:
     if not isinstance(data, dict):
         raise ValueError("dataset bundle must be an object")
@@ -200,6 +211,7 @@ def audit_datasets(data: dict, groups: dict | None = None, *, near_pair_limit: i
                 train_index[normalize_question(question)].append((identifier, question, family))
 
     records = []
+    # Match the original question to a training parent before considering rewritten variants.
     for identifier, row in identified_rows(data["metamath"], "metamath"):
         variant = row.get("type")
         source = "GSM" if isinstance(variant, str) and variant.startswith("GSM_") else "MATH" if isinstance(variant, str) and variant.startswith("MATH_") else "unknown"
@@ -233,6 +245,7 @@ def audit_datasets(data: dict, groups: dict | None = None, *, near_pair_limit: i
         index_text(original, "metamath_original", family)
         index_text(row.get("query"), "metamath_query", family)
 
+    # Connect families sharing normalized text so indirect overlap can also be traced.
     graph = defaultdict(set)
     cross_family = set()
     overlap_findings = []
@@ -296,6 +309,7 @@ def audit_datasets(data: dict, groups: dict | None = None, *, near_pair_limit: i
         digest = record["example_id"].split(":")[1]
         if content_counts[digest] > 1:
             reasons.append("duplicate_record_review_required")
+        # Track eligibility before reservations to distinguish source problems from split exclusions.
         record["pre_reservation_eligible"] = not reasons
         pre_reservation_clean += not reasons
         for name, families in protected.items():
@@ -325,6 +339,7 @@ def audit_datasets(data: dict, groups: dict | None = None, *, near_pair_limit: i
                 record["eligible_under_proposal"] = False
                 record["quarantine_reasons"] = sorted(set(record["quarantine_reasons"] + ["candidate_proposal_invalid"]))
 
+    # Count shared questions for each pair of dataset categories.
     def overlaps(index) -> dict:
         boundaries = Counter()
         for contexts in index.values():
@@ -384,6 +399,7 @@ def audit_datasets(data: dict, groups: dict | None = None, *, near_pair_limit: i
     return summary, sorted(records, key=lambda r: r["example_id"]) + family_details + overlap_findings + near_findings
 
 
+# Audit either a synthetic fixture or the pinned sources and write the summary and details.
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)

@@ -1,3 +1,4 @@
+# Add five training runs to the four-run comparison to cover three methods and three seeds.
 """Extend the frozen four-run study by reusing its trainer and input validation."""
 
 import argparse
@@ -20,6 +21,7 @@ PREPARED = ROOT / "artifacts/rds-plus-prepared-01"
 NEW_NAMES = ("minilm-a", "minilm-b", "minilm-c", "random-c", "rds-plus-c")
 
 
+# Build the five new manifests from the original budget, pool and evaluation settings.
 def freeze(plan, selector):
     decisions = read(plan / "decisions.json")
     old = read(OLD / "config.json")
@@ -54,6 +56,7 @@ def freeze(plan, selector):
         else:
             selected = selection["selected_ids"]
             method_seconds = receipt["wall_seconds"]
+        # Shuffle the chosen IDs for training only after each selector has fixed its membership.
         ordered = random_order([Example(identifier, lengths[identifier][0]) for identifier in selected], seed)
         manifest = {
             "method": method, "pair": pair, "training_seed": seed,
@@ -92,6 +95,7 @@ def freeze(plan, selector):
         print(name, len(inputs), manifest["input_tokens"], manifest["training_seed"], len(dev), flush=True)
 
 
+# Validate one extension run and record its training and development results.
 def execute(plan, name, seconds):
     prep_started = perf_counter()
     config, manifest, evaluation, inputs, development = load_run(PREPARED, plan, name)

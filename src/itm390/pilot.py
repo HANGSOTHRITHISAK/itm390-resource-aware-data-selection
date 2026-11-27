@@ -1,3 +1,4 @@
+# Prepare training examples, loss labels and token counts using the supplied tokenizer.
 """CPU-only preparation for a future Random pilot. No trainer or ML imports.
 
 Token IDs come from an explicitly supplied tokenizer, not invented Qwen counts.
@@ -11,6 +12,7 @@ from .readiness import ROOT, exact_keys, integer, sha
 from .sources import file_sha256
 
 
+# Check pinned revisions and file names and return a fingerprint of the model specification.
 def validate_pins(pins):
     exact_keys(pins, {"model_repository", "model_revision", "tokenizer_repository",
                       "tokenizer_revision", "files"}, "model/tokenizer pins")
@@ -52,6 +54,7 @@ def verify_local_files(directory, pins):
             raise ValueError("weight index references unpinned shards")
 
 
+# Check that serialization, padding and masking settings match the supported token policy.
 def validate_tokens(policy):
     exact_keys(policy, {"serialization", "question_prefix", "answer_prefix", "eos_token_id", "pad_token_id",
                         "max_length", "mask_prompt", "budget_unit", "packing", "truncation", "prefix_rule"}, "token policy")
@@ -71,13 +74,13 @@ def validate_tokens(policy):
         raise ValueError("mask_prompt must be an explicit boolean")
 
 
+# Turn one question and response into model inputs and next-token training labels.
 def encode_row(row, tokenizer, policy):
     validate_tokens(policy)
     for key in ("id", "query", "response"):
         if not isinstance(row.get(key), str) or not row[key].strip():
             raise ValueError(f"nonempty {key} required")
-    # Segmentation itself is a proposed serialization choice requiring approval.
-    # No chat template, BOS, implicit EOS, truncation, packing or default masking.
+    # Encode prompt and response separately so their boundary is known when masking labels.
     prompt = tokenizer.encode(policy["question_prefix"] + row["query"] + policy["answer_prefix"], add_special_tokens=False)
     response = tokenizer.encode(row["response"], add_special_tokens=False)
     if not prompt or not response or any(type(t) is not int or t < 0 for t in prompt + response):
@@ -87,10 +90,12 @@ def encode_row(row, tokenizer, policy):
     ids = prompt + response + [policy["eos_token_id"]]
     if len(ids) > policy["max_length"]:
         raise ValueError("overlength example; do not truncate or replace pool IDs")
+    # A label of -100 removes that position from the loss while keeping the token in the input.
     labels = ([-100] * len(prompt) if policy["mask_prompt"] else prompt.copy()) + response + [policy["eos_token_id"]]
     return {"id": row["id"], "input_ids": ids, "attention_mask": [1] * len(ids), "labels": labels}
 
 
+# Pad each row on the right, masking padding in both attention and loss.
 def collate_right(rows, policy):
     validate_tokens(policy)
     if not rows:
@@ -115,6 +120,7 @@ def exposure_counts(batches):
             supervised += sum(m == 1 and label != -100 for m, label in list(zip(mask, labels))[1:])
     return {"forward_nonpadding_tokens": presented, "supervised_target_tokens": supervised, "padding_tokens": padded}
 
+# Check that development probes are unique members of the reserved development set.
 def validate_development_families(families, draft):
     if (not isinstance(families, list) or not families or not all(isinstance(f, str) for f in families)
             or len(set(families)) != len(families) or not set(families) <= set(draft["development"])):

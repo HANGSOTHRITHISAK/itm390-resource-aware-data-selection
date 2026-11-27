@@ -1,3 +1,4 @@
+# Rank training candidates by similarity to reserved GSM8K query examples.
 """Prepare the accepted RDS+ pool and measure exact target-directed selection."""
 
 import argparse
@@ -17,12 +18,14 @@ from .sources import file_sha256
 
 
 PILOT_CONFIG = ROOT / "artifacts/random-peft-pilot-01/config.json"
+# Length buckets group similar sequences to reduce padding during extraction.
 LENGTH_LIMITS = (128, 256, 384, 512, 768, 1024, 1536, 2048)
 SAMPLE_SEED = 39020
 EXTRACTION_BATCH_SIZE = 16
 PADDED_TOKEN_LIMIT = 8192
 
 
+# Return the reviewed pool and excluded families after checking their saved fingerprints.
 def accepted_inputs():
     policy, draft, assignment = experiment_sources()
     review = read(ROOT / "docs/m3b-assignment-review.json")
@@ -34,6 +37,7 @@ def accepted_inputs():
     return policy, draft, assignment, set(inventory["excluded_family_ids"])
 
 
+# Return the training family for an eligible, previously unseen GSM candidate.
 def validate_candidate(row, identifier, seen, excluded):
     family = family_id("gsm8k-train", row["original_question"])
     if identifier in seen or family in excluded or not row["type"].startswith("GSM_"):
@@ -41,6 +45,7 @@ def validate_candidate(row, identifier, seen, excluded):
     return family
 
 
+# Encode the candidate pool and reserved question-answer examples for representation extraction.
 def prepare(output):
     started = perf_counter()
     _, draft, assignment, excluded = accepted_inputs()
@@ -77,6 +82,7 @@ def prepare(output):
             candidate_tokenization += perf_counter() - encode_start
             ids_row = encoded["input_ids"]
             length = len(ids_row)
+            # Count labels after the one-token shift used by causal language model training.
             targets = sum(label != -100 for label in encoded["labels"][1:])
             lengths[length] += 1
             variants[row["type"]] += 1
@@ -121,16 +127,19 @@ def prepare(output):
           f"{total_tokens:,} candidate tokens; longest {max(lengths)}", flush=True)
 
 
+# Stream prepared rows so callers can filter them without loading the whole file.
 def read_jsonl(path):
     with path.open(encoding="utf-8") as stream:
         for line in stream:
             yield json.loads(line)
 
 
+# Assign the smallest length limit that fits, with a separate bucket for longer rows.
 def bucket(length):
     return next((limit for limit in LENGTH_LIMITS if length <= limit), LENGTH_LIMITS[-1] + 1)
 
 
+# Group IDs by length and optionally take a seeded sample from each bucket.
 def bucket_ids(prepared, full):
     groups = {}
     for row in read_jsonl(prepared / "candidates.jsonl"):
@@ -141,8 +150,8 @@ def bucket_ids(prepared, full):
             for limit, examples in sorted(groups.items())}
 
 
+# Limit batch size and padded tokens. A row over the token limit gets a batch of its own.
 def batch_ranges(rows):
-    # Length-sort externally; bound padded tokens as well as row count.
     end = 0
     while end < len(rows):
         start = end
@@ -154,6 +163,7 @@ def batch_ranges(rows):
         yield rows[start:end]
 
 
+# Reduce each sequence of token vectors to one position-weighted vector.
 def weighted_pool(hidden, mask):
     import torch
 
@@ -162,6 +172,7 @@ def weighted_pool(hidden, mask):
     return (hidden.float() * weights.unsqueeze(-1)).sum(dim=1) / weights.sum(dim=1, keepdim=True)
 
 
+# Right-pad a length-sorted batch and return one pooled CPU vector per row.
 def encode_group(model, rows, pad_id):
     import torch
 
@@ -176,6 +187,7 @@ def encode_group(model, rows, pad_id):
     return vectors.cpu().numpy()
 
 
+# Extract representations in length order and return the matching IDs with the matrix.
 def extract(model, rows, pad_id, label, log, deadline, process, thermal):
     import numpy as np
     import torch
@@ -202,6 +214,7 @@ def extract(model, rows, pad_id, label, log, deadline, process, thermal):
     return [row["id"] for row in rows], np.concatenate(pieces)
 
 
+# Return candidate IDs, cosine similarities and a ranking for each query.
 def cosine_rank(query_ids, query_vectors, candidate_ids, candidate_vectors):
     import numpy as np
 
@@ -218,13 +231,14 @@ def cosine_rank(query_ids, query_vectors, candidate_ids, candidate_vectors):
     if (not np.isfinite(matrix_norms).all() or not np.isfinite(query_norms).all()
             or (matrix_norms == 0).any() or (query_norms == 0).any()):
         raise ValueError("invalid representation")
+    # Unit-length vectors turn the dot product into cosine similarity. Stable sorting breaks ties by ID.
     scores = (queries / query_norms) @ (matrix / matrix_norms).T
     rankings = np.argsort(-scores, axis=1, kind="stable")
     return candidates, scores, rankings
 
 
+# Take the best unused candidate for each query in turn until the pool is exhausted.
 def round_robin(query_ids, candidate_ids, scores, rankings):
-    # Each query contributes its best unused candidate on each turn.
     used = set()
     iterators = [iter(ranking) for ranking in rankings]
     while len(used) < len(candidate_ids):
@@ -236,6 +250,7 @@ def round_robin(query_ids, candidate_ids, scores, rankings):
                        "cosine": float(scores[index, candidate])}
 
 
+# Run extraction and ranking on the full pool or the length-stratified sample.
 def run(prepared, output, full, wall_seconds):
     started = perf_counter()
     deadline = started + wall_seconds
@@ -317,10 +332,12 @@ def run(prepared, output, full, wall_seconds):
                 print(f"Extracted {len(ids)} candidates in length bucket {limit}", flush=True)
         thermal()
         extraction_wall = perf_counter() - extraction_started
+        # Restore the reserved query order after length sorting so each query gets its intended turn.
         query_lookup = {identifier: vector for identifier, vector in zip(query_ids, queries, strict=True)}
         query_ids = draft["query"]
         queries = np.stack([query_lookup[identifier] for identifier in query_ids])
         candidates = np.concatenate(representations)
+        # Compare a short example encoded alone and with padding to check the effect on its vector.
         padding_cosine = float(np.dot(probe, padded_probe) /
                                (np.linalg.norm(probe) * np.linalg.norm(padded_probe)))
         if padding_cosine < 0.999 or candidates.shape[1] != model.config.hidden_size:
@@ -341,6 +358,7 @@ def run(prepared, output, full, wall_seconds):
                 raise ValueError("RDS+ ranking did not reproduce")
         lengths = {row["id"]: (len(row["input_ids"]), row["supervised_tokens"])
                    for rows in buckets.values() for row in rows}
+        # The full budget is the token cost of 2,500 average pool examples. The sample uses 5% of its tokens.
         primary_budget = (2500 * prep["candidate_input_tokens"] + prep["candidate_count"] // 2) // prep["candidate_count"]
         budget = primary_budget if full else round(0.05 * sum(length for length, _ in lengths.values()))
         prefix = nearest_prefix([Example(row["id"], lengths[row["id"]][0]) for row in ordered], budget)
@@ -380,6 +398,7 @@ def run(prepared, output, full, wall_seconds):
         raise
 
 
+# Restrict selector inputs and outputs to direct children of the artifacts directory.
 def artifact_dir(value):
     path = Path(value).resolve()
     if path.parent != ROOT / "artifacts":
@@ -387,6 +406,7 @@ def artifact_dir(value):
     return path
 
 
+# Prepare tokenized inputs or use previously prepared files to run selection.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)

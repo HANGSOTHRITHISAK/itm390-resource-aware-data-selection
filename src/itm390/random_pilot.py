@@ -1,3 +1,4 @@
+# Run a small seeded Random-selection pilot before the larger method comparison.
 """Prepare and execute the bounded ITM 390 Random LoRA development pilot."""
 
 import argparse
@@ -29,12 +30,14 @@ PINNED = ROOT / "data/pinned"
 MODEL = PINNED / REPOSITORY / REVISION
 ASSETS = ("config.json", "generation_config.json", "merges.txt", "model.safetensors",
           "tokenizer.json", "tokenizer_config.json", "vocab.json")
+# Separate seeds control the training subset, model training and development probe selection.
 SELECTION_SEED, TRAINING_SEED, DEVELOPMENT_SEED = 39010, 39011, 39012
 NUMBER = r"[+-]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?"
 NUMERIC_LINE = re.compile(rf"\s*\$?({NUMBER}(?:\s*/\s*{NUMBER})?)\.?\s*")
 FINAL_MARKER = re.compile(r"####|\b(?:the )?(?:final )?answer is\s*:?|\b(?:final )?answer\s*:", re.I)
 
 
+# Read a saved experiment artifact as JSON.
 def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -49,6 +52,7 @@ def numeric_answer(text):
     if not match:
         return None
     parts = match[1].replace(",", "").split("/")
+    # Exact fractions give equivalent decimals and ratios the same answer string.
     try:
         value = Fraction(parts[0].strip())
         return str(value if len(parts) == 1 else value / Fraction(parts[1].strip()))
@@ -59,6 +63,7 @@ def numeric_answer(text):
 class PilotTokenizer:
     """Use the pinned fast tokenizer directly, without importing the trainer."""
 
+    # Load the local tokenizer with explicit special-token handling.
     def __init__(self):
         from tokenizers import Tokenizer
 
@@ -71,10 +76,12 @@ class PilotTokenizer:
         if self.eos is None or self.pad is None:
             raise ValueError("pinned tokenizer is missing EOS or padding IDs")
 
+    # Return token IDs using the caller's choice of special-token handling.
     def encode(self, text, *, add_special_tokens=False):
         return self.backend.encode(text, add_special_tokens=add_special_tokens).ids
 
 
+# Resolve the pinned training split and check its checksum before use.
 def source_path(lock, name):
     dataset = lock[name]
     spec, = [file for file in dataset["files"] if file.get("split", "train") == "train"]
@@ -84,16 +91,19 @@ def source_path(lock, name):
     return path, spec["sha256"]
 
 
+# Read the draft assignment and return the three items expected by the experiment callers.
 def experiment_sources():
     draft = read(ROOT / "artifacts/m3a-draft.json")
     return {}, draft, {}
 
 
+# Capture the runtime and package versions used to check a prepared run.
 def environment():
     return {"python": platform.python_version(), "platform": platform.platform(),
             "packages": {d.metadata["Name"].lower(): d.version for d in metadata.distributions()}}
 
 
+# Prepare 128 training examples and 32 reserved development probes with independent seeds.
 def prepare(output):
     started = perf_counter()
     _, draft, _ = experiment_sources()
@@ -184,6 +194,7 @@ def prepare(output):
           f"longest {manifest['maximum_selected_length']}", flush=True)
 
 
+# Generate one completion per development question and optionally log its parsed answer.
 def evaluate(model, tokenizer, development, config, deadline, predictions=None):
     import torch
 
@@ -210,10 +221,12 @@ def evaluate(model, tokenizer, development, config, deadline, predictions=None):
     return outputs
 
 
+# Append one JSON record to the experiment log.
 def log_record(stream, record):
     print(json.dumps(record, ensure_ascii=False, allow_nan=False), file=stream, flush=True)
 
 
+# Train the pilot adapter and return its token exposure and development metrics.
 def train(attempt, config, manifest, inputs, development, started):
     import psutil
     import torch
@@ -276,6 +289,7 @@ def train(attempt, config, manifest, inputs, development, started):
                 observed = loss.item()
                 if not math.isfinite(observed):
                     raise FloatingPointError("nonfinite training loss")
+                # Weight each microbatch by its share of target tokens in the optimizer step.
                 scaler.scale(loss * (target_count / exposure["supervised_target_tokens"])).backward()
                 step_loss += observed * target_count
             scaler.unscale_(optimizer)
@@ -303,6 +317,7 @@ def train(attempt, config, manifest, inputs, development, started):
     checkpoint = attempt / "adapter"
     model.save_pretrained(checkpoint, safe_serialization=True)
     tokenizer = PilotTokenizer()
+    # Compare generated token IDs on two probes before and after reloading the saved weights.
     before = evaluate(model, tokenizer, development[:2], config["evaluation"], deadline)
     del optimizer, parameters, model
     torch.cuda.empty_cache()
@@ -329,6 +344,7 @@ def train(attempt, config, manifest, inputs, development, started):
             "overall_peak_reserved_bytes": torch.cuda.max_memory_reserved()}
 
 
+# Verify the saved inputs, environment and source hashes before starting the pilot attempt.
 def execute(output):
     started = perf_counter()
     _, draft, _ = experiment_sources()
@@ -358,6 +374,7 @@ def execute(output):
     print(json.dumps(result, indent=2), flush=True)
 
 
+# Prepare pilot inputs or execute the saved run in the requested artifact directory.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("prepare", "execute"))

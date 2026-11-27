@@ -1,3 +1,4 @@
+# Generate development predictions in batches and record token counts and timing.
 """Batched generation and comparison helpers for development evaluation."""
 
 from time import perf_counter
@@ -18,12 +19,14 @@ def trim_completion(ids, eos):
     return ids[:ids.index(eos) + 1] if eos in ids else ids
 
 
+# Generate a batch of completions and return per-question records and shared timing.
 def generate_group(model, tokenizer, group, config, deadline):
     import torch
 
     prompts = [tokenizer.encode(config["prompt"].format(question=row["question"])) for row in group]
     width = max(map(len, prompts))
     padding = [width - len(prompt) for prompt in prompts]
+    # Left padding aligns the last prompt token across rows before generation starts.
     ids = torch.tensor([[tokenizer.pad] * pad + prompt for pad, prompt in zip(padding, prompts)],
                        device="cuda")
     mask = torch.tensor([[0] * pad + [1] * len(prompt) for pad, prompt in zip(padding, prompts)],
@@ -43,6 +46,7 @@ def generate_group(model, tokenizer, group, config, deadline):
     if perf_counter() >= deadline:
         raise TimeoutError("evaluation wall-clock limit reached during generation")
     result = []
+    # Slice off the full padded prompt width before looking for the answer's end token.
     for probe, prompt, completion in zip(group, prompts, output[:, width:].tolist(), strict=True):
         tokens = trim_completion(completion, tokenizer.eos)
         eos = tokens[-1] == tokenizer.eos

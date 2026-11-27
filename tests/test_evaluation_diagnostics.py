@@ -1,3 +1,4 @@
+# Exercise the development parser on completed, ambiguous and token-limited answers.
 import pytest
 
 from itm390.evaluate_pilot import trim_completion

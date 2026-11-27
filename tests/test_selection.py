@@ -1,3 +1,4 @@
+# Check seeded ordering, whole-example budget boundaries and invalid fixture handling.
 import random
 
 import pytest
@@ -34,6 +35,7 @@ def test_nearest_prefix_boundaries(budget, expected_ids):
 
 def test_nearest_prefix_matches_all_prefix_oracle():
     examples = [Example("a", 3), Example("b", 8), Example("c", 2), Example("d", 7)]
+    # Enumerate all prefixes as an independent check on the faster budget-crossing rule.
     prefixes = [examples[:i] for i in range(len(examples) + 1)]
     for budget in range(25):
         expected = min(

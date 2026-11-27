@@ -1,3 +1,4 @@
+# Expose the synthetic token-budget selector as a command-line demo.
 """Run the synthetic selection smoke test with python -m itm390."""
 
 import argparse
@@ -7,6 +8,7 @@ from pathlib import Path
 from .selection import create_manifest
 
 
+# Read a fixture and write the selection manifest for the requested seed and budget.
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", type=Path, required=True)

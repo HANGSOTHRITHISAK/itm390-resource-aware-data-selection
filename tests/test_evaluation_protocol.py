@@ -1,3 +1,4 @@
+# Check frozen answer extraction and batch ordering using synthetic completions.
 from types import SimpleNamespace
 
 import pytest
@@ -36,6 +37,7 @@ def test_frozen_numeric_answer(text, eos, expected):
 def test_frozen_evaluator_preserves_order_and_leaves_short_final_batch(monkeypatch):
     seen = []
 
+    # Supply a fixed response so this test exercises scoring and batching without a model.
     def generate(model, tokenizer, group, config, deadline):
         seen.append([row["id"] for row in group])
         return [{**row, "generated": "#### 12", "eos": False,

@@ -1,3 +1,4 @@
+# Test cluster rotation, distance ties and invalid inputs with small synthetic clusters.
 import pytest
 
 from itm390.minilm_coverage import coverage_order

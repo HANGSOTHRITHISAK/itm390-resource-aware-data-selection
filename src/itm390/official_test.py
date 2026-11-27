@@ -1,3 +1,4 @@
+# Evaluate the base model and nine saved adapters on the official GSM8K test split.
 """Authorized frozen GSM8K test evaluation, resumable at original batch boundaries."""
 
 import argparse
@@ -27,6 +28,7 @@ NAMES = ("random-a", "random-b", "random-c", "minilm-a", "minilm-b", "minilm-c",
          "rds-plus-a", "rds-plus-b", "rds-plus-c", "base")
 
 
+# Flush a complete JSON record to a temporary file before publishing it at the final path.
 def atomic_new(path, value):
     if path.exists():
         raise FileExistsError(path)
@@ -38,6 +40,7 @@ def atomic_new(path, value):
     os.replace(temp, path)
 
 
+# Return the 1,319 test questions in file order with normalized numeric references.
 def test_rows(path):
     import pyarrow.parquet as pq
 
@@ -56,12 +59,14 @@ def test_rows(path):
     return result
 
 
+# Fingerprint the evaluation source files so resumed batches use the same code.
 def code_hashes():
     return {name: file_sha256(Path(__file__).with_name(name)) for name in
             ("official_test.py", "evaluation_protocol.py", "evaluate_pilot.py",
              "evaluation_diagnostics.py", "random_pilot.py")}
 
 
+# Verify checkpoints, protocol and dataset, then create or check the shared evaluation manifest.
 def preflight():
     config = read(EXTENSION / "config.json")
     protocol = read(PROTOCOL)
@@ -131,6 +136,7 @@ def preflight():
     return manifest, probes
 
 
+# Check the saved questions, scores and stopping tokens against this batch's expected slice.
 def validate_batch(data, probes, index, manifest):
     expected = probes[index * 4:index * 4 + 4]
     if data["manifest_sha256"] != fingerprint(manifest) or data["batch_index"] != index or len(data["predictions"]) != len(expected):
@@ -147,6 +153,7 @@ def validate_batch(data, probes, index, manifest):
             raise ValueError("saved batch completion boundary mismatch")
 
 
+# Reassemble one model's 330 batches and compute metrics over all 1,319 questions.
 def finish_model(folder, manifest, probes):
     batches = [read(folder / "batches" / f"{index:04d}.json") for index in range(330)]
     for index, data in enumerate(batches):
@@ -173,6 +180,7 @@ def finish_model(folder, manifest, probes):
     return metrics, rows
 
 
+# Summarize variation across training seeds and compare predictions on the same questions.
 def final_analysis(manifest, probes):
     analysis = read(EXTENSION / "nine-run-comparison.json")
     results, predictions = {}, {}
@@ -183,6 +191,7 @@ def final_analysis(manifest, probes):
                              "test_minus_development_percentage_points": 100 * (results[name]["accuracy"] - analysis["runs"][name]["accuracy"])}
     methods = {}
     for method in ("random", "minilm", "rds-plus"):
+        # The sample standard deviation uses three run accuracies, one for each seed.
         values = [results[f"{method}-{seed}"]["accuracy"] for seed in ("a", "b", "c")]
         methods[method] = {"mean_accuracy": mean(values), "sample_sd": stdev(values), "min": min(values), "max": max(values),
                            "mean_minus_base_percentage_points": 100 * (mean(values) - results["base"]["accuracy"])}
@@ -190,6 +199,7 @@ def final_analysis(manifest, probes):
     comparisons = [(f"{method}-{seed}", "base") for method in ("random", "minilm", "rds-plus") for seed in ("a", "b", "c")]
     comparisons += [(f"{left}-{seed}", f"{right}-{seed}") for left, right in
                     (("random", "minilm"), ("random", "rds-plus"), ("minilm", "rds-plus")) for seed in ("a", "b", "c")]
+    # Compare aligned rows so each disagreement describes a single question.
     for left, right in comparisons:
         a, b = predictions[left], predictions[right]
         pairs[f"{left}_vs_{right}"] = {
@@ -211,6 +221,7 @@ def final_analysis(manifest, probes):
                "summary_sha256": fingerprint(summary), "frozen_code_and_environment_checked": True})
 
 
+# Resume evaluation at the first missing batch for each model and summarize completed results.
 def run():
     import ctypes
     import msvcrt
@@ -238,6 +249,7 @@ def run():
             folder = OUTPUT / name
             batches = folder / "batches"
             batches.mkdir(parents=True, exist_ok=True)
+            # Validate the saved prefix of batches before using its length as the restart position.
             completed = sorted(batches.glob("*.json"))
             for index, path in enumerate(completed):
                 if path.name != f"{index:04d}.json":

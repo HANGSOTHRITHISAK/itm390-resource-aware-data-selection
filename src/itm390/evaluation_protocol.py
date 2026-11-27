@@ -1,3 +1,4 @@
+# Apply the same batching, answer parser and correctness criterion to each model.
 """Shared frozen evaluation path. Callers supply questions in frozen split order."""
 
 import re
@@ -25,6 +26,7 @@ def boxed_final_answer(text):
     if len(matches) != 1:
         return None
     match, = matches
+    # Reject boxes surrounded by competing numbers or ambiguous answer wording.
     surroundings = field[:match.start()] + field[match.end():]
     if surroundings.strip() and (not bold or not (bold["cue"] or field.endswith("."))
                                  or re.search(r"[\d:=<>%]|\b(?:or|between)\b", surroundings, re.I)):
@@ -47,6 +49,7 @@ def numeric_answer_v3(text, *, ended_with_eos):
     return numeric_answer(line) if newline else None
 
 
+# Compare the parsed final number with the normalized reference for this question.
 def score_frozen(row):
     prediction = numeric_answer_v3(row["generated"], ended_with_eos=row["eos"])
     return {**row, "prediction": prediction, "correct": prediction == row["reference"]}

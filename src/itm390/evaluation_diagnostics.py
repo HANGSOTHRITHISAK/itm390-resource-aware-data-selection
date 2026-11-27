@@ -1,3 +1,4 @@
+# Compare answer-extraction rules on saved development outputs.
 """Rescore saved development generations without changing the pilot's parser."""
 
 import argparse
@@ -43,11 +44,13 @@ def numeric_answer_v2(text, *, ended_with_eos):
     return numeric_answer(value["value"])
 
 
+# Read the saved prediction rows in their original order.
 def read_jsonl(path):
     with path.open(encoding="utf-8") as stream:
         return [json.loads(line) for line in stream]
 
 
+# Compare original and revised parser scores on exactly the same generated text.
 def rescore(rows):
     scored = []
     for row in rows:
@@ -59,6 +62,7 @@ def rescore(rows):
             "revised_parsed": sum(row["revised"] is not None for row in scored), "predictions": scored}
 
 
+# Classify parsing failures after checking that the adapter replay matches the pilot.
 def diagnose(output):
     original = read_jsonl(ORIGINAL / "development-predictions.jsonl")
     adapter = read_jsonl(output / "adapter-sequential-predictions.jsonl")
@@ -73,6 +77,7 @@ def diagnose(output):
         if row["prediction"] is not None:
             continue
         revised = numeric_answer_v2(row["generated"], ended_with_eos=row["eos"])
+        # Temporarily treat the text as finished to diagnose the effect of a generation cutoff.
         visible = numeric_answer_v2(row["generated"], ended_with_eos=True)
         if revised is not None:
             category = "answer_present_not_recognized"

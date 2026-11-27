@@ -1,3 +1,4 @@
+# Present a saved prediction pair, method results and examples from each selector.
 """Replay one saved GSM8K prediction pair and examples from three selectors."""
 
 import argparse
@@ -20,6 +21,7 @@ SELECTION_RULES = (
 )
 
 
+# Show the generated text alongside the number the evaluation parser actually scored.
 def show_predictions(sample):
     print(f"1. Saved GSM8K test example (row index {sample['test_index']})")
     print(fill(sample["question"], width=90))
@@ -35,6 +37,7 @@ def show_predictions(sample):
         print(f"  Scored answer: {prediction} | Exact numeric match: {match}")
 
 
+# Print the reported method accuracies and runtimes side by side.
 def show_results():
     print("2. Verified results on 1,319 GSM8K test questions")
     print(f"{'Method':<20} {'Test accuracy':>13} {'Select + train':>15}")
@@ -44,6 +47,7 @@ def show_results():
     print("Fine-tuned rows report means across three seeds.")
 
 
+# Display examples from each selector in parallel columns for comparison.
 def show_selections(selections):
     print("3. Saved training examples selected from MetaMathQA")
     print("First two picks in each run's selection order. Snippets may be shortened.")
@@ -66,6 +70,7 @@ def show_selections(selections):
         print_row([example["snippet"] for example in group])
 
 
+# Play the three saved sections with optional pauses for presentation.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-pause", action="store_true", help="Show all three sections at once.")
