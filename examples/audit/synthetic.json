@@ -1,0 +1,28 @@
+{
+  "metamath": [
+    {"type":"GSM_AnsAug","query":"Ada has 3 marbles and buys 2. How many marbles now?","original_question":"Ada has 3 marbles and buys 2. How many marbles now?","response":"Synthetic answer A."},
+    {"type":"GSM_Rephrased","query":"How many marbles does Ada own after buying two more?","original_question":"Ada has 3 marbles and buys 2. How many marbles now?","response":"Synthetic answer B."},
+    {"type":"GSM_SV","query":"A box contains x blue pencils and 4 red pencils.","original_question":"A box contains 7 blue pencils and 4 red pencils.","response":"Synthetic answer C."},
+    {"type":"GSM_AnsAug","query":"  A box contains 7 blue pencils and 4 red pencils.\n","original_question":"A box contains 7 blue pencils and 4 red pencils.","response":"Synthetic answer D."},
+    {"type":"GSM_FOBAR","query":"Oranges cost x dollars each.","original_question":"Oranges cost 6 dollars each.","response":"Synthetic answer E."},
+    {"type":"GSM_AnsAug","query":"A rocket travels 8 kilometers.","original_question":"A rocket travels 8 kilometers.","response":"Synthetic answer F."},
+    {"type":"MATH_AnsAug","query":"Solve $x^2 = 9$.","original_question":"Solve $x^2 = 9$.","response":"Synthetic MATH-labeled answer."},
+    {"type":"GSM_Rephrased","query":"A test-only orchard question.","original_question":"Ada has 3 marbles and buys 2. How many marbles now?","response":"Synthetic deliberate test contamination."},
+    {"type":"GSM_AnsAug","query":"A box contains 8 blue pencils and 4 red pencils.","original_question":"A box contains 7 blue pencils and 4 red pencils.","response":"Synthetic changed-number review case."},
+    {"type":"GSM_AnsAug","query":"A missing-origin example.","original_question":null,"response":"Synthetic missing provenance."},
+    {"type":"GSM_AnsAug","query":"Lina has 12 red beads in a bag. She carefully arranges them in rows on a wooden table before placing them into separate containers for an art project at school tomorrow morning. The teacher asks everyone to count each bead once and record the total on paper. How many red beads does Lina have?","original_question":"Lina has 12 red beads in a bag. She carefully arranges them in rows on a wooden table before placing them into separate containers for an art project at school tomorrow morning. The teacher asks everyone to count each bead once and record the total on paper. How many red beads does Lina have?","response":"Synthetic near-duplicate review case."}
+  ],
+  "gsm8k_train": [
+    {"question":"Ada has 3 marbles and buys 2. How many marbles now?"},
+    {"question":"A box contains 7 blue pencils and 4 red pencils."},
+    {"question":"Oranges cost 6 dollars each."},
+    {"question":"Oranges cost 6 dollars each."},
+    {"question":"An unused training parent."},
+    {"question":"Lina has 12 red beads in a bag. She carefully arranges them in rows on a wooden table before placing them into separate containers for an art project at school tomorrow morning. The teacher asks everyone to count each bead once and record the total on paper. How many red beads does Lina have?"}
+  ],
+  "gsm8k_test": [
+    {"question":"A test-only orchard question."},
+    {"question":"A box contains 8 blue pencils and 4 red pencils."},
+    {"question":"Lina has 13 red beads in a bag. She carefully arranges them in rows on a wooden table before placing them into separate containers for an art project at school tomorrow morning. The teacher asks everyone to count each bead once and record the total on paper. How many red beads does Lina have?"}
+  ]
+}

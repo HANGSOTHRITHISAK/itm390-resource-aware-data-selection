@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "metamath": {
+    "repository": "meta-math/MetaMathQA",
+    "revision": "aa4f34d3d2d3231299b5b03d9b3e5a20da45aa18",
+    "config": "default",
+    "split": "train",
+    "files": [
+      {
+        "path": "MetaMathQA-395K.json",
+        "sha256": "fb39a5d8c05c042ece92eae37dfd5ea414a5979df2bf3ad3b86411bef8205725",
+        "format": "json"
+      }
+    ]
+  },
+  "gsm8k": {
+    "repository": "openai/gsm8k",
+    "revision": "740312add88f781978c0658806c59bc2815b9866",
+    "config": "main",
+    "files": [
+      {
+        "path": "main/train-00000-of-00001.parquet",
+        "sha256": "ea82612ea9582142387730c793eb67d3b12849002bc0b7fa6f8efafa7351419d",
+        "format": "parquet",
+        "split": "train"
+      },
+      {
+        "path": "main/test-00000-of-00001.parquet",
+        "sha256": "ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59",
+        "format": "parquet",
+        "split": "test"
+      }
+    ]
+  }
+}
