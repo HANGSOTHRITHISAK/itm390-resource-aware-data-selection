@@ -1,8 +1,8 @@
 # Resource-Aware Data Selection for PEFT of Small Language Models
 
-- **Course** — ITM-390: Machine Learning, American University of Phnom Penh
-- **Author** — HANG Sothrithisak (Student ID: 2024238)
-- **Instructor** — Professor Kuntha Pin
+- **Course**: ITM-390: Machine Learning, American University of Phnom Penh
+- **Team members:** HANG Sothrithisak 
+- **Instructor**: Professor Kuntha Pin
 
 ## Overview
 
